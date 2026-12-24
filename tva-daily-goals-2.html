@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%2229%22%20fill%3D%22%23e2711d%22%20stroke%3D%22%23ffb703%22%20stroke-width%3D%224%22/%3E%3Cpath%20d%3D%22M19%2015h26L32%2032l13%2017H19l13-17z%22%20fill%3D%22%23e9d8a6%22%20stroke%3D%22%232b1d12%22%20stroke-width%3D%223%22/%3E%3C/svg%3E">
+<title>TVA Daily Goals</title>
+<style>
+:root{--bg:#2b1d12;--card:#e9d8a6;--ink:#2b1d12;--orange:#e2711d;--amber:#ffb703;--green:#4f772d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Courier New",monospace;padding:12px;max-width:480px;margin:auto}
+h1{color:var(--amber);text-align:center;margin:8px 0;font-size:1.5rem}
+h2{font-size:1.05rem;margin:0 0 8px}
+section{background:var(--card);border:3px solid var(--orange);border-radius:18px;padding:14px;margin:12px 0;box-shadow:inset 0 0 0 2px var(--ink)}
+.dial{text-align:center;font-size:2.4rem;font-weight:bold}
+.bar{height:14px;border:2px solid var(--ink);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--orange)}
+button,input,textarea{font:inherit;padding:9px;border-radius:9px;border:2px solid var(--ink)}
+button{background:var(--orange);font-weight:bold;cursor:pointer}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0}
+.row label{flex:1;display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}
+.row input[type=checkbox]{width:24px;height:24px;accent-color:var(--green);flex:none}
+.row input[type=text]{flex:1;min-width:0}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal div{padding:6px 0;border-radius:7px;font-size:.85rem}
+.cal .in{border:1px solid var(--ink)}
+.cal .full{background:var(--green);color:#fff}
+.cal .part{background:var(--amber)}
+.cal .today{outline:3px solid var(--orange)}
+.cal small{display:block;font-size:.65rem;min-height:1em}
+#quote{display:none;position:fixed;inset:0;background:#000c;align-items:center;justify-content:center;padding:24px}
+#quote section{text-align:center}
+</style>
+</head>
+<body>
+<div style="text-align:center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="29" fill="#e2711d" stroke="#ffb703" stroke-width="4"/><path d="M19 15h26L32 32l13 17H19l13-17z" fill="#e9d8a6" stroke="#2b1d12" stroke-width="3"/></svg></div>
+<h1>TVA Daily Goals</h1>
+<section>
+  <div class="dial" id="day"></div>
+  <p id="stats"></p>
+  <div class="bar"><i id="fill"></i></div>
+</section>
+<section>
+  <h2>Today’s missions</h2>
+  <p>Score 70 or more in 100 days, or everything is pruned.</p>
+  <div id="goals"></div>
+  <div class="row"><input type="text" id="new" placeholder="New goal"><button id="add">Add</button></div>
+  <button id="lock"></button>
+</section>
+<section>
+  <div class="row"><button id="prev" aria-label="Previous month">‹</button><h2 id="month" style="flex:1;text-align:center;margin:0"></h2><button id="next" aria-label="Next month">›</button></div>
+  <div class="cal" id="cal"></div>
+  <p>Green: all done. Yellow: some done. The number is that day’s mark out of 1.</p>
+</section>
+<section>
+  <h2>Reminder</h2>
+  <div class="row"><input type="time" id="time"><span>Pops up while the app is open. For a closed app, set a phone alarm.</span></div>
+</section>
+<section>
+  <h2>My quotes</h2>
+  <textarea id="quotes" rows="5" style="width:100%" placeholder="Paste your quotes here, one per line"></textarea>
+  <button id="saveq">Save quotes</button> <span id="qcount"></span>
+</section>
+<section>
+  <h2>Past 100-day rounds</h2>
+  <div id="past"></div>
+</section>
+<div id="quote"><section><h2>Mission complete</h2><p id="qtext"></p><button id="close">Continue</button></section></div>
+<script>
+const Q=["Your power grows each time you keep a promise to yourself.","Heroes are built on ordinary days.","The timeline changes when you do.","Strength is showing up again.","With every finished goal, you become harder to stop.","No one is coming to do your reps. Suit up.","A small win today protects your future.","Fall if you must, then stand up sharper."];
+const KEY="timeoffice100";
+const $=id=>document.getElementById(id);
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const num=s=>{const[y,m,d]=s.split("-");return Date.UTC(y,m-1,d)/864e5};
+let S={start:iso(new Date()),goals:[{id:1,name:"Exercise"},{id:2,name:"Study"}],days:{},time:"",reminded:""};
+let canSave=true;
+try{const v=localStorage.getItem(KEY);if(v)S=JSON.parse(v)}catch(e){canSave=false}
+function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false}}
+let view=new Date();view.setDate(1);
+let shown=iso(new Date());
+const cycle=s=>Math.floor((num(s)-num(S.start))/100);
+const mark=s=>{const r=S.days[s];return r&&r.total?r.done.length/r.total:0};
+function record(){
+  const t=iso(new Date());
+  const r=S.days[t]||(S.days[t]={done:[],total:0});
+  r.done=r.done.filter(id=>S.goals.some(g=>g.id===id));
+  r.total=S.goals.length;
+  return r;
+}
+function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+function render(){
+  const t=iso(new Date()),c=cycle(t),n=num(t)-num(S.start)-c*100+1;
+  const r=record();
+  const sum={};
+  for(const d in S.days){const k=cycle(d);sum[k]=(sum[k]||0)+mark(d)}
+  const score=sum[c]||0;
+  $("day").textContent="Day "+n+" / 100";
+  $("stats").textContent="Round "+(c+1)+". Total mark: "+score.toFixed(1)+" / 100"+(canSave?"":". Saving is blocked: open this file in another browser.");
+  $("fill").style.width=n+"%";
+  $("goals").textContent="";
+  for(const g of S.goals){
+    const row=el("div");row.className="row";
+    const lab=el("label"),box=el("input");box.type="checkbox";box.checked=r.done.includes(g.id);box.disabled=box.checked;
+    box.onchange=()=>{
+      const now=record();
+      if(box.checked){now.done.push(g.id);if(now.done.length===now.total){$("qtext").textContent=pick();$("quote").style.display="flex"}}
+      else now.done=now.done.filter(i=>i!==g.id);
+      save();render();
+    };
+    lab.append(box,el("span",g.name));
+    const edit=el("button","✎");edit.setAttribute("aria-label","Edit "+g.name);
+    edit.onclick=()=>{
+      const input=el("input");input.type="text";input.value=g.name;
+      const ok=el("button","Save");
+      ok.onclick=()=>{g.name=input.value.trim()||g.name;save();render()};
+      row.textContent="";row.append(input,ok);input.focus();
+    };
+    const del=el("button","✕");del.setAttribute("aria-label","Delete "+g.name);
+    del.onclick=()=>{
+      if(del.textContent==="✕"){del.textContent="Delete?";return}
+      S.goals=S.goals.filter(x=>x!==g);record();save();render();
+    };
+    row.append(lab);if(S.locked!==c)row.append(edit,del);$("goals").append(row);
+  }
+  const locked=S.locked===c;
+  $("new").parentElement.style.display=locked?"none":"flex";
+  $("lock").textContent=locked?"Goals locked until day 101":"Lock goals for 100 days";
+  $("lock").disabled=locked;
+  const y=view.getFullYear(),m=view.getMonth();
+  $("month").textContent=view.toLocaleString("en",{month:"long",year:"numeric"});
+  const cal=$("cal");cal.textContent="";
+  for(const w of "SMTWTFS")cal.append(el("div",w));
+  for(let i=0;i<view.getDay();i++)cal.append(el("div"));
+  const last=new Date(y,m+1,0).getDate();
+  for(let d=1;d<=last;d++){
+    const s=iso(new Date(y,m,d)),v=mark(s),cell=el("div",d);
+    if(num(s)>=num(S.start))cell.className="in";
+    if(v===1)cell.className="full";else if(v>0)cell.className="part";
+    if(s===t)cell.classList.add("today");
+    cell.append(el("small",v?+v.toFixed(1):""));
+    cal.append(cell);
+  }
+  const past=$("past");past.textContent="";
+  for(let k=0;k<c;k++)past.append(el("p","Round "+(k+1)+": "+(sum[k]||0).toFixed(1)+" / 100"));
+  if(!c)past.textContent="Your first score appears here on day 101.";
+}
+$("add").onclick=()=>{const v=$("new").value.trim();if(!v)return;S.goals.push({id:Date.now(),name:v});$("new").value="";record();save();render()};
+$("close").onclick=()=>$("quote").style.display="none";
+$("prev").onclick=()=>{view.setMonth(view.getMonth()-1);render()};
+$("next").onclick=()=>{view.setMonth(view.getMonth()+1);render()};
+$("time").value=S.time;
+$("time").onchange=()=>{S.time=$("time").value;save()};
+function tick(){
+  const now=new Date(),t=iso(now),hm=now.toTimeString().slice(0,5);
+  if(t!==shown){shown=t;judge();render();warn()}
+  const r=S.days[t];
+  if(S.time&&hm>=S.time&&S.reminded!==t&&r&&r.done.length<r.total){
+    S.reminded=t;save();
+    $("qtext").textContent="Reminder: you still have missions to finish today.";
+    $("quote").querySelector("h2").textContent="Time check";
+    $("quote").style.display="flex";
+  }
+}
+$("close").addEventListener("click",()=>$("quote").querySelector("h2").textContent="Mission complete");
+function pick(){const L=S.quotes&&S.quotes.length?S.quotes:Q;const t=iso(new Date()),n=num(t)-num(S.start)-cycle(t)*100;return L[n%L.length]}
+function count(){if(S.quotes&&S.quotes.length>=100)$("quotes").parentElement.style.display="none";$("qcount").textContent=S.quotes&&S.quotes.length?S.quotes.length+" quotes saved":""}
+$("saveq").onclick=()=>{S.quotes=$("quotes").value.split("\n").map(x=>x.replace(/^\s*\d+[.)]\s*/,"").trim()).filter(Boolean);save();count()};
+$("quotes").value=(S.quotes||[]).join("\n");count();
+$("lock").onclick=()=>{
+  const b=$("lock");
+  if(!S.goals.length)return;
+  if(b.textContent!=="Tap again to lock"){b.textContent="Tap again to lock";return}
+  S.locked=cycle(iso(new Date()));save();render();
+};
+function warn(){
+  const now=new Date(),t=iso(now);now.setDate(now.getDate()-1);const y=iso(now);
+  if(S.warned===t||num(y)<num(S.start)||!S.goals.length||mark(y)===1)return;
+  S.warned=t;save();
+  $("qtext").textContent="⚠ You missed a goal yesterday. The TVA will prune your timeline! Complete today’s goals.";
+  $("quote").querySelector("h2").textContent="Prune warning";
+  $("quote").style.display="flex";
+}
+function judge(){
+  const c=cycle(iso(new Date()));
+  for(let k=S.judged||0;k<c;k++){
+    let sum=0;for(const d in S.days)if(cycle(d)===k)sum+=mark(d);
+    if(sum<70-1e-9){
+      S={start:iso(new Date()),goals:[],days:{},time:"",reminded:"",pruned:+sum.toFixed(1)};
+      save();if(canSave)location.reload();return;
+    }
+  }
+  if(c>(S.judged||0)){S.judged=c;save()}
+}
+judge();render();save();warn();tick();
+if(S.pruned!==undefined){
+  $("qtext").textContent="Your last round scored "+S.pruned+" / 100, below 70. Your timeline has been pruned. Start again.";
+  $("quote").querySelector("h2").textContent="PRUNED";
+  $("quote").style.display="flex";
+  delete S.pruned;save();
+}
+setInterval(tick,20000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
+</script>
+<script>
+function burn(){
+  const c=document.createElement("canvas"),x=c.getContext("2d"),W=c.width=innerWidth,H=c.height=innerHeight;
+  c.style.cssText="position:fixed;inset:0;z-index:99";document.body.append(c);
+  const P=[];let t0;
+  function frame(t){
+    t0=t0||t;const p=(t-t0)/3000,edge=H*(1-Math.min(p,1));
+    x.clearRect(0,0,W,H);
+    if(p<1.3){x.globalAlpha=Math.min(1,(1.3-p)*3);x.fillStyle="#140a04";x.fillRect(0,edge,W,H-edge);
+      x.fillStyle="#ffb703";for(let i=0;i<W;i+=6)x.fillRect(i,edge-Math.random()*18,6,20)}
+    if(p<1)for(let i=0;i<14;i++)P.push({x:Math.random()*W,y:edge,vx:Math.random()*2-1,vy:-1-Math.random()*4,a:1});
+    for(const q of P){q.x+=q.vx;q.y+=q.vy;q.a-=.014;if(q.a>0){x.globalAlpha=q.a;x.fillStyle=Math.random()<.5?"#e2711d":"#ffb703";x.fillRect(q.x,q.y,5,5)}}
+    x.globalAlpha=1;
+    if(p<1.7)requestAnimationFrame(frame);else c.remove();
+  }
+  requestAnimationFrame(frame);
+}
+if(document.querySelector("#quote h2").textContent==="PRUNED")burn();
+document.addEventListener("click",e=>{if(e.target.textContent==="See prune")burn()});
+</script>
+</body>
+</html>
